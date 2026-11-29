@@ -21,15 +21,30 @@ frame_menu = tk.Frame(janela, bg="blue", width=200, height=520)
 frame_menu.pack(side="left", fill="y")
 
 def cadastrar_animais():
-        limpar_tela()
-        cadastrar = tk.Label(
+    limpar_tela()
+
+    campos = ("Brinco", "Nome", "Raça", "Idade", "Peso")
+
+    for campo in campos:
+        label = tk.Label(
+            frame_principal,
+            text=campo,
+            font=("Arial", 12),
+            bg="white",
+            fg="black"
+        )
+        label.pack(pady=5)
+
+        entrada = tk.Entry(frame_principal)
+        entrada.pack(pady=5)
+
+    btn_cadastrar = tk.Button(
         frame_principal,
-        text="Cadastrar animais!",
-        font=("Arial", 12),
-        bg="white",
-        fg="black"
+        text="Cadastrar animal"
     )
-        cadastrar.pack(pady=20)
+    btn_cadastrar.pack(pady=50)
+
+        
     
 def listar_animais():
         limpar_tela()
@@ -52,6 +67,7 @@ def consultar_animais():
         fg="black"
     )
     consultar_animais.pack(pady=20)
+    
 def limpar_tela():
     for widget in frame_principal.winfo_children():
         widget.destroy()
