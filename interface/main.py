@@ -42,7 +42,7 @@ def cadastrar_animais():
         frame_principal,
         text="Cadastrar animal"
     )
-    btn_cadastrar.pack(pady=50)
+    btn_cadastrar.pack(pady=20)
 
         
     
