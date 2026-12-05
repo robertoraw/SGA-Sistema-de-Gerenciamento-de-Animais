@@ -62,8 +62,3 @@ def brinco_existe(brinco):
             text = "Animal já existe no sistema"
             return True
     return False
-
-resultado = consultar_animal(555)
-print(resultado)
-
-print(cadastrar_animal(777, "Teste", "Nelore", 2, 300))

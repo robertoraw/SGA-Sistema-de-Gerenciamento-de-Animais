@@ -1,5 +1,10 @@
 import tkinter as tk
+import sys
+import os
 
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+from sistema import animais 
 janela = tk.Tk()
 
 janela.title("SGA - Sistema de Gerenciamento de Animais")
@@ -20,6 +25,8 @@ titulo.pack(pady=20)
 frame_menu = tk.Frame(janela, bg="blue", width=200, height=520)
 frame_menu.pack(side="left", fill="y")
 
+entradas = []
+
 def cadastrar_animais():
     limpar_tela()
 
@@ -36,16 +43,27 @@ def cadastrar_animais():
         label.pack(pady=5)
 
         entrada = tk.Entry(frame_principal)
+        entradas.append(entrada)
         entrada.pack(pady=5)
 
     btn_cadastrar = tk.Button(
         frame_principal,
-        text="Cadastrar animal"
+        text="Cadastrar animal",
+        command=obter_dados
     )
     btn_cadastrar.pack(pady=20)
 
-        
+def obter_dados():        
+    dados = [entrada.get() for entrada in entradas]
     
+    dados[0] = int(dados[0])
+
+    print(type(dados[0]))
+    
+    resultado = animais.cadastrar_animal(*dados)
+
+    print(resultado)
+
 def listar_animais():
         limpar_tela()
         listar_animais = tk.Label(
