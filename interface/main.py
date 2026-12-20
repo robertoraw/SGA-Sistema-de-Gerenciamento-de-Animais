@@ -75,6 +75,19 @@ def listar_animais():
     )
         listar_animais.pack(pady=20)
 
+        lista = animais.listar_animais()
+        for animal in lista:
+            lbl_item = tk.Label(
+                frame_principal, 
+                text=str(animal), # Converte os dados do animal para texto
+                font=("Arial", 12), 
+                bg="white", 
+                fg="black"
+            )
+            lbl_item.pack(pady=2)
+
+    
+
 def consultar_animais():
     limpar_tela()
     consultar_animais = tk.Label(
