@@ -1,4 +1,3 @@
-import math
 import os
 import sys
 import tkinter as tk
@@ -20,6 +19,7 @@ VERDE_MATA_HOVER = "#17553A"
 LIMA = "#B8E04A"               # destaque (item ativo, detalhes)
 FUNDO = "#EEF2EA"             # fundo da área de trabalho
 CARTAO = "#FFFFFF"
+CARTAO_HOVER = "#F3F8EE"
 BORDA = "#D5DECE"
 CAMPO = "#F6F9F3"
 TEXTO = "#1C2A21"
@@ -27,14 +27,28 @@ TEXTO_SUAVE = "#66776B"
 TEXTO_CLARO = "#A9C7B3"        # texto sobre fundo escuro
 TERRA = "#A8452F"              # remover
 TERRA_HOVER = "#8C3624"
+SECUNDARIO = "#E0E9D8"         # botão secundário (Voltar)
+SECUNDARIO_HOVER = "#CFDBC4"
 
 FONTE = ("Segoe UI", 11)
 FONTE_ROTULO = ("Segoe UI", 10)
 FONTE_BOTAO = ("Segoe UI", 11, "bold")
 FONTE_TITULO = ("Georgia", 22, "bold")
 
-entradas = []
+TODAS = "Todas as espécies"
+
+# Largura das colunas da tabela (as que não estão aqui usam 110).
+LARGURAS = {
+    "Espécie": 170, "Identificação": 170, "Microchip": 170, "Anilha": 150,
+    "Espécie da ave": 150, "Espécie do animal": 150, "Nome": 150, "Raça": 140,
+    "Origem": 230, "Tipo de ave": 120, "Finalidade": 120, "CTF": 110, "Pelagem": 130,
+    "Idade": 125, "Peso": 100, "Sexo": 100,
+}
+
+entradas = {}          # campos do formulário aberto: {chave: widget}
 itens_menu = {}
+especie_atual = None   # espécie do formulário aberto
+tela_rolavel = None    # área com barra de rolagem da tela aberta, se houver
 
 
 class BotaoArredondado(tk.Canvas):
@@ -152,6 +166,34 @@ def configurar_estilos():
         relief="flat",
     )
 
+    # Listas de escolha (Combobox) com o mesmo visual dos campos de texto.
+    estilo.configure(
+        "TCombobox",
+        fieldbackground=CAMPO,
+        background=CAMPO,
+        foreground=TEXTO,
+        bordercolor=BORDA,
+        lightcolor=BORDA,
+        darkcolor=BORDA,
+        arrowcolor=VERDE_FOLHA,
+        padding=6,
+        relief="flat",
+    )
+    estilo.map(
+        "TCombobox",
+        fieldbackground=[("readonly", CAMPO)],
+        selectbackground=[("readonly", CAMPO)],
+        selectforeground=[("readonly", TEXTO)],
+        bordercolor=[("focus", VERDE_MATA)],
+        lightcolor=[("focus", VERDE_MATA)],
+        darkcolor=[("focus", VERDE_MATA)],
+    )
+    janela.option_add("*TCombobox*Listbox.font", FONTE)
+    janela.option_add("*TCombobox*Listbox.background", CARTAO)
+    janela.option_add("*TCombobox*Listbox.foreground", TEXTO)
+    janela.option_add("*TCombobox*Listbox.selectBackground", "#CDE7A8")
+    janela.option_add("*TCombobox*Listbox.selectForeground", VERDE_FOLHA)
+
 
 # ---------------------------------------------------------------- utilitários
 
@@ -161,7 +203,9 @@ def limpar_widgets(frame):
 
 
 def limpar_tela():
+    global tela_rolavel
     entradas.clear()  # evita guardar campos que já foram destruídos
+    tela_rolavel = None
     limpar_widgets(frame_principal)
 
 
@@ -188,41 +232,135 @@ def criar_cartao(pai):
                     highlightbackground=BORDA, highlightcolor=BORDA)
 
 
-def criar_campo(pai, rotulo):
-    """Devolve (quadro, entrada): o quadro com rótulo + campo, e o campo para leitura."""
+def criar_botao_voltar(pai, comando):
+    return BotaoArredondado(pai, "Voltar", comando, largura=120, cor=SECUNDARIO,
+                            cor_hover=SECUNDARIO_HOVER, cor_texto=VERDE_FOLHA, fundo=FUNDO)
+
+
+def rolar_com_mouse(evento):
+    """Roda do mouse na área com barra de rolagem da tela aberta."""
+    tela = tela_rolavel
+    if tela is None or not tela.winfo_exists():
+        return
+    conteudo = tela.bbox("all")
+    if conteudo is None or conteudo[3] <= tela.winfo_height():
+        return  # tudo cabe na tela, nada para rolar
+    if getattr(evento, "num", None) == 4:
+        passo = -1
+    elif getattr(evento, "num", None) == 5:
+        passo = 1
+    else:
+        passo = -1 if evento.delta > 0 else 1
+    tela.yview_scroll(passo * 3, "units")
+
+
+def criar_area_rolavel(pai):
+    """Devolve (quadro, interno): coloque o quadro na tela e os campos dentro de interno."""
+    global tela_rolavel
     quadro = tk.Frame(pai, bg=CARTAO)
-    tk.Label(quadro, text=rotulo, font=FONTE_ROTULO, bg=CARTAO, fg=TEXTO_SUAVE).pack(anchor="w")
-    entrada = tk.Entry(
-        quadro,
-        font=FONTE,
-        bg=CAMPO,
-        fg=TEXTO,
-        relief="flat",
-        highlightthickness=1,
-        highlightbackground=BORDA,
-        highlightcolor=VERDE_MATA,
-        insertbackground=TEXTO,
-    )
-    entrada.pack(fill="x", ipady=8, pady=(4, 0))
-    return quadro, entrada
+    tela = tk.Canvas(quadro, bg=CARTAO, highlightthickness=0, bd=0, yscrollincrement=20)
+    barra = ttk.Scrollbar(quadro, orient="vertical", command=tela.yview)
+    interno = tk.Frame(tela, bg=CARTAO)
+    janela_interna = tela.create_window((0, 0), window=interno, anchor="nw")
+
+    tela.configure(yscrollcommand=barra.set)
+    interno.bind("<Configure>", lambda e: tela.configure(scrollregion=tela.bbox("all")))
+    tela.bind("<Configure>", lambda e: tela.itemconfigure(janela_interna, width=e.width))
+
+    tela.pack(side="left", fill="both", expand=True)
+    barra.pack(side="right", fill="y")
+    tela_rolavel = tela
+    return quadro, interno
 
 
-def remover_com_confirmacao(brinco):
+def criar_campo(pai, rotulo, tipo="texto", obrigatorio=True):
+    """Devolve (quadro, widget): rótulo + campo de texto ou lista de escolha."""
+    texto_rotulo = rotulo
+    if tipo == "data":
+        texto_rotulo += " (dd/mm/aaaa)"
+    if obrigatorio:
+        texto_rotulo += " *"  # campos com * são obrigatórios
+
+    quadro = tk.Frame(pai, bg=CARTAO)
+    tk.Label(quadro, text=texto_rotulo, font=FONTE_ROTULO, bg=CARTAO, fg=TEXTO_SUAVE,
+             anchor="w").pack(fill="x")
+
+    if tipo.startswith("escolha:"):
+        widget = ttk.Combobox(quadro, values=tipo.split(":", 1)[1].split("|"), state="readonly", font=FONTE)
+        widget.pack(fill="x", ipady=5, pady=(4, 0))
+        # Evita que a roda do mouse troque a opção sem querer ao rolar o formulário.
+        widget.bind("<MouseWheel>", lambda e: (rolar_com_mouse(e), "break")[1])
+    else:
+        widget = tk.Entry(
+            quadro,
+            font=FONTE,
+            bg=CAMPO,
+            fg=TEXTO,
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=BORDA,
+            highlightcolor=VERDE_MATA,
+            insertbackground=TEXTO,
+        )
+        widget.pack(fill="x", ipady=8, pady=(4, 0))
+    return quadro, widget
+
+
+def limpar_campo(widget):
+    if isinstance(widget, ttk.Combobox):
+        widget.set("")
+    else:
+        widget.delete(0, tk.END)
+
+
+def criar_cartao_clicavel(pai, titulo, resumo, comando):
+    """Cartão que muda de cor ao passar o mouse e executa o comando ao ser clicado."""
+    cartao = tk.Frame(pai, bg=CARTAO, highlightthickness=1,
+                      highlightbackground=BORDA, highlightcolor=BORDA, cursor="hand2")
+    faixa = tk.Frame(cartao, bg=VERDE_MATA, height=4)
+    faixa.pack(fill="x")
+    rotulo_titulo = tk.Label(cartao, text=titulo, font=("Georgia", 15, "bold"), bg=CARTAO,
+                             fg=VERDE_FOLHA, anchor="w", cursor="hand2")
+    rotulo_titulo.pack(fill="x", padx=18, pady=(14, 2))
+    rotulo_resumo = tk.Label(cartao, text=resumo, font=FONTE_ROTULO, bg=CARTAO, fg=TEXTO_SUAVE,
+                             anchor="w", justify="left", wraplength=210, cursor="hand2")
+    rotulo_resumo.pack(fill="x", padx=18, pady=(0, 18))
+
+    partes = (cartao, faixa, rotulo_titulo, rotulo_resumo)
+
+    def pintar(cor):
+        for parte in (cartao, rotulo_titulo, rotulo_resumo):
+            parte.configure(bg=cor)
+
+    def ao_sair(evento):
+        x, y = cartao.winfo_pointerxy()
+        if cartao.winfo_containing(x, y) not in partes:
+            pintar(CARTAO)
+
+    for parte in partes:
+        parte.bind("<Enter>", lambda e: pintar(CARTAO_HOVER))
+        parte.bind("<Leave>", ao_sair)
+        parte.bind("<ButtonRelease-1>", lambda e: comando())
+    return cartao
+
+
+def remover_com_confirmacao(especie, identificacao):
     """Pede confirmação e remove o animal. Devolve True se removeu."""
-    animal = animais.consultar_animal(brinco)
+    animal = animais.consultar_animal(especie, identificacao)
     if animal is None:
-        messagebox.showwarning("Atenção", f"Nenhum animal com o brinco {brinco}.")
+        messagebox.showwarning("Atenção", f"Animal não encontrado: {identificacao}.")
         return False
 
+    nome = animal.get("Nome") or f"{animais.rotulo_identificacao(especie)} {identificacao}"
     confirmou = messagebox.askyesno(
         "Confirmar remoção",
-        f"Remover o animal {animal['Nome']} (brinco {brinco})?\n\nEsta ação não pode ser desfeita.",
+        f"Remover {nome} ({especie})?\n\nEsta ação não pode ser desfeita.",
     )
     if not confirmou:
         return False
 
     try:
-        animais.remover_animal(brinco)
+        animais.remover_animal(especie, identificacao)
     except OSError as erro:
         messagebox.showerror("Erro", f"Não foi possível salvar a remoção:\n{erro}")
         return False
@@ -276,9 +414,9 @@ def mostrar_boas_vindas():
     tk.Label(cartao_inicio, text="Por onde começar", font=("Segoe UI", 11, "bold"),
              bg=CARTAO, fg=TEXTO).pack(anchor="w", padx=22, pady=(20, 6))
     for nome, descricao in (
-        ("Cadastrar Animal", "registre um novo animal pelo número do brinco."),
-        ("Ver lista de animais", "veja todo o rebanho em uma tabela."),
-        ("Consultar animal", "busque os dados de um animal pelo brinco."),
+        ("Cadastrar Animal", "escolha a espécie e registre com a identificação certa."),
+        ("Ver lista de animais", "veja o rebanho em tabela e filtre por espécie."),
+        ("Consultar animal", "busque um animal pela identificação."),
     ):
         item = tk.Frame(cartao_inicio, bg=CARTAO)
         item.pack(anchor="w", padx=22, pady=2)
@@ -290,102 +428,192 @@ def mostrar_boas_vindas():
 # -------------------------------------------------------------------- cadastro
 
 def cadastrar_animais():
+    """Primeira etapa: escolher a espécie."""
     limpar_tela()
     definir_menu_ativo("cadastrar")
-    titulo_tela("Cadastrar animal", "Preencha os dados para registrar um novo animal no rebanho.")
+    titulo_tela("Cadastrar animal", "Escolha a espécie. Cada uma usa a sua própria identificação.")
+
+    grade = tk.Frame(frame_principal, bg=FUNDO)
+    grade.pack(fill="x", padx=24)
+    for coluna in range(3):
+        grade.columnconfigure(coluna, weight=1, uniform="especies")
+
+    for posicao, (grupo, info) in enumerate(animais.GRUPOS.items()):
+        cartao = criar_cartao_clicavel(grade, grupo, info["resumo"], lambda g=grupo: escolher_grupo(g))
+        cartao.grid(row=posicao // 3, column=posicao % 3, sticky="nsew", padx=8, pady=8)
+
+
+def escolher_grupo(grupo):
+    especies = animais.GRUPOS[grupo]["especies"]
+    if len(especies) == 1:
+        formulario_cadastro(especies[0])
+    else:
+        escolher_variante(grupo)
+
+
+def escolher_variante(grupo):
+    """Segunda etapa, só para grupos com mais de um tipo (ex.: aves)."""
+    limpar_tela()
+    definir_menu_ativo("cadastrar")
+    titulo_tela(grupo, "Escolha como esses animais são identificados.")
+
+    grade = tk.Frame(frame_principal, bg=FUNDO)
+    grade.pack(fill="x", padx=24)
+
+    especies = animais.GRUPOS[grupo]["especies"]
+    for coluna, especie in enumerate(especies):
+        grade.columnconfigure(coluna, weight=1, uniform="variantes")
+        config = animais.ESPECIES[especie]
+        descricao = f"{config['resumo']}.\n{config.get('detalhe', '')}".strip()
+        cartao = criar_cartao_clicavel(grade, config["titulo"], descricao,
+                                       lambda e=especie: formulario_cadastro(e))
+        cartao.grid(row=0, column=coluna, sticky="nsew", padx=8, pady=8)
+
+    rodape = tk.Frame(frame_principal, bg=FUNDO)
+    rodape.pack(side="bottom", fill="x", padx=32, pady=(0, 24))
+    criar_botao_voltar(rodape, cadastrar_animais).pack(side="left")
+
+
+def grupo_da_especie(especie):
+    for grupo, info in animais.GRUPOS.items():
+        if especie in info["especies"]:
+            return grupo
+    return None
+
+
+def voltar_cadastro():
+    grupo = grupo_da_especie(especie_atual)
+    if grupo and len(animais.GRUPOS[grupo]["especies"]) > 1:
+        escolher_variante(grupo)
+    else:
+        cadastrar_animais()
+
+
+def formulario_cadastro(especie):
+    """Terceira etapa: formulário com os campos da espécie escolhida."""
+    global especie_atual
+    limpar_tela()
+    definir_menu_ativo("cadastrar")
+    especie_atual = especie
+    config = animais.ESPECIES[especie]
+
+    titulo_tela(f"Cadastrar: {config['titulo']}", f"Identificação: {config['resumo']}. Campos com * são obrigatórios.")
+
+    rodape = tk.Frame(frame_principal, bg=FUNDO)
+    rodape.pack(side="bottom", fill="x", padx=32, pady=(0, 24))
+    BotaoArredondado(rodape, "Cadastrar animal", obter_dados, largura=200, fundo=FUNDO).pack(side="right")
+    criar_botao_voltar(rodape, voltar_cadastro).pack(side="right", padx=(0, 12))
 
     cartao = criar_cartao(frame_principal)
-    cartao.pack(fill="x", padx=32)
+    cartao.pack(fill="both", expand=True, padx=32, pady=(0, 16))
+    quadro, interno = criar_area_rolavel(cartao)
+    quadro.pack(fill="both", expand=True, padx=8, pady=8)
 
-    formulario = tk.Frame(cartao, bg=CARTAO)
-    formulario.pack(fill="x", padx=18, pady=(18, 6))
-    formulario.columnconfigure(0, weight=1, uniform="colunas")
-    formulario.columnconfigure(1, weight=1, uniform="colunas")
+    campos = config["campos"]
+    colunas = 3 if len(campos) > 8 else 2
+    for coluna in range(colunas):
+        interno.columnconfigure(coluna, weight=1, uniform="colunas")
 
-    for indice, campo in enumerate(("Brinco", "Nome", "Raça", "Idade (anos)", "Peso (kg)")):
-        quadro, entrada = criar_campo(formulario, campo)
-        quadro.grid(row=indice // 2, column=indice % 2, sticky="ew", padx=10, pady=9)
-        entradas.append(entrada)
+    for posicao, campo in enumerate(campos):
+        quadro_campo, widget = criar_campo(interno, campo.rotulo, campo.tipo, campo.obrigatorio)
+        quadro_campo.grid(row=posicao // colunas, column=posicao % colunas, sticky="ew", padx=10, pady=9)
+        entradas[campo.chave] = widget
+        if not isinstance(widget, ttk.Combobox):  # Enter envia o cadastro a partir dos campos de texto
+            widget.bind("<Return>", lambda evento: obter_dados())
 
-    entradas[0].focus_set()
-    entradas[-1].bind("<Return>", lambda evento: obter_dados())
-
-    rodape = tk.Frame(cartao, bg=CARTAO)
-    rodape.pack(fill="x", padx=18, pady=(8, 22))
-    BotaoArredondado(rodape, "Cadastrar animal", obter_dados, largura=200, fundo=CARTAO).pack(side="right", padx=10)
+    primeiro = next(iter(entradas.values()))
+    primeiro.focus_set()
 
 
 def obter_dados():
-    brinco, nome, raca, idade, peso = [e.get().strip() for e in entradas]
+    valores = {chave: widget.get().strip() for chave, widget in entradas.items()}
+    dados, erros = animais.validar_dados(especie_atual, valores)
 
-    if not all((brinco, nome, raca, idade, peso)):
-        messagebox.showwarning("Atenção", "Preencha todos os campos.")
+    if erros:
+        messagebox.showerror("Confira os dados", "\n".join(erros))
         return
 
     try:
-        brinco = int(brinco)
-        idade = int(idade)
-        peso = float(peso.replace(",", "."))
-    except ValueError:
-        messagebox.showerror(
-            "Erro",
-            "Brinco e idade devem ser números inteiros e o peso deve ser um número.",
-        )
-        return
-
-    if brinco <= 0 or idade < 0 or peso <= 0 or not math.isfinite(peso):
-        messagebox.showerror(
-            "Erro",
-            "O brinco e o peso devem ser maiores que zero e a idade não pode ser negativa.",
-        )
-        return
-
-    try:
-        cadastrou = animais.cadastrar_animal(brinco, nome, raca, idade, peso)
+        cadastrou = animais.cadastrar_animal(especie_atual, dados)
     except OSError as erro:
         messagebox.showerror("Erro", f"Não foi possível salvar o cadastro:\n{erro}")
         return
 
     if cadastrou:
         messagebox.showinfo("Sucesso", "Animal cadastrado com sucesso!")
-        for entrada in entradas:
-            entrada.delete(0, tk.END)
-        entradas[0].focus_set()
+        for widget in entradas.values():
+            limpar_campo(widget)
+        next(iter(entradas.values())).focus_set()
     else:
-        messagebox.showwarning("Atenção", f"Já existe um animal com o brinco {brinco}.")
+        rotulo = animais.rotulo_identificacao(especie_atual)
+        identificacao = dados[animais.ESPECIES[especie_atual]["identificacao"]]
+        messagebox.showwarning(
+            "Atenção",
+            f"Já existe um animal em {animais.ESPECIES[especie_atual]['titulo']} com este valor em "
+            f"{rotulo}: {identificacao}.",
+        )
 
 
 # ----------------------------------------------------------------------- lista
 
-def listar_animais():
+def listar_animais(filtro=TODAS):
     limpar_tela()
     definir_menu_ativo("lista")
 
     lista = animais.listar_animais()
-    quantidade = len(lista)
+    linhas = [(posicao, animal) for posicao, animal in enumerate(lista)
+              if filtro == TODAS or animal.get("Espécie") == filtro]
+    quantidade = len(linhas)
 
-    if not lista:
-        titulo_tela("Lista de animais", "Todos os animais do rebanho aparecem aqui.")
+    if quantidade == 1:
+        resumo = "1 animal"
+    else:
+        resumo = f"{quantidade} animais"
+    complemento = " Selecione uma linha para removê-la." if quantidade else ""
+    titulo_tela("Lista de animais", f"{resumo} na lista.{complemento}")
+
+    # Filtro por espécie
+    barra_filtro = tk.Frame(frame_principal, bg=FUNDO)
+    barra_filtro.pack(fill="x", padx=32, pady=(0, 12))
+    tk.Label(barra_filtro, text="Espécie", font=FONTE_ROTULO, bg=FUNDO, fg=TEXTO_SUAVE).pack(side="left", padx=(0, 10))
+    seletor = ttk.Combobox(barra_filtro, values=[TODAS] + list(animais.ESPECIES), state="readonly",
+                           font=FONTE, width=26)
+    seletor.set(filtro)
+    seletor.pack(side="left", ipady=4)
+    seletor.bind("<<ComboboxSelected>>", lambda evento: listar_animais(seletor.get()))
+
+    if not linhas:
         cartao = criar_cartao(frame_principal)
         cartao.pack(fill="x", padx=32)
-        tk.Label(cartao, text="Nenhum animal cadastrado ainda.", font=("Segoe UI", 12, "bold"),
+        tk.Label(cartao, text="Nenhum animal por aqui ainda.", font=("Segoe UI", 12, "bold"),
                  bg=CARTAO, fg=TEXTO).pack(anchor="w", padx=24, pady=(24, 2))
         tk.Label(cartao, text="Use Cadastrar Animal no menu para registrar o primeiro.", font=FONTE,
                  bg=CARTAO, fg=TEXTO_SUAVE).pack(anchor="w", padx=24, pady=(0, 24))
         return
 
-    resumo = "1 animal cadastrado" if quantidade == 1 else f"{quantidade} animais cadastrados"
-    titulo_tela("Lista de animais", f"{resumo}. Selecione uma linha para removê-la.")
+    # Colunas: resumo geral para "Todas", ou as colunas da espécie escolhida.
+    if filtro == TODAS:
+        colunas = ["Espécie", "Identificação", "Nome", "Sexo", "Idade", "Peso"]
+        titulos = {"Idade": "Idade (anos)", "Peso": "Peso"}
 
-    colunas = ("Brinco", "Nome", "Raça", "Idade", "Peso")
-    titulos = {"Brinco": "Brinco", "Nome": "Nome", "Raça": "Raça", "Idade": "Idade (anos)", "Peso": "Peso (kg)"}
+        def valor_da_coluna(animal, coluna):
+            if coluna == "Identificação":
+                return animais.identificacao_de(animal)
+            return animal.get(coluna, "")
+    else:
+        config = animais.ESPECIES[filtro]
+        colunas = config["colunas"]
+        titulos = {campo.chave: campo.rotulo for campo in config["campos"]}
+
+        def valor_da_coluna(animal, coluna):
+            return animal.get(coluna, "")
 
     rodape = tk.Frame(frame_principal, bg=FUNDO)
     rodape.pack(side="bottom", fill="x", padx=32, pady=(0, 24))
     BotaoArredondado(
         rodape,
         "Remover selecionado",
-        lambda: remover_selecionado(tabela),
+        lambda: remover_selecionado(tabela, lista, filtro),
         largura=220,
         cor=TERRA,
         cor_hover=TERRA_HOVER,
@@ -397,34 +625,48 @@ def listar_animais():
 
     tabela = ttk.Treeview(cartao, columns=colunas, show="headings", selectmode="browse")
     for coluna in colunas:
-        centralizado = coluna in ("Brinco", "Idade", "Peso")
-        tabela.heading(coluna, text=titulos[coluna], anchor="center" if centralizado else "w")
-        tabela.column(coluna, anchor="center" if centralizado else "w", width=120)
+        centralizado = coluna in ("Brinco", "Idade", "Peso", "Sexo", "Nº de aves")
+        tabela.heading(coluna, text=titulos.get(coluna, coluna), anchor="center" if centralizado else "w")
+        tabela.column(coluna, anchor="center" if centralizado else "w", minwidth=50,
+                      width=LARGURAS.get(coluna, 110))
+
+    def ajustar_colunas(evento=None):
+        """Distribui a largura da tabela entre as colunas, na proporção de LARGURAS."""
+        disponivel = tabela.winfo_width()
+        if disponivel <= 1:
+            return
+        base = {c: LARGURAS.get(c, 110) for c in colunas}
+        fator = disponivel / sum(base.values())
+        for c in colunas:
+            tabela.column(c, width=int(base[c] * fator))
+
+    tabela.bind("<Configure>", ajustar_colunas)
 
     barra = ttk.Scrollbar(cartao, orient="vertical", command=tabela.yview)
     tabela.configure(yscrollcommand=barra.set)
+    barra.pack(side="right", fill="y")  # primeiro a barra, para ela não ser espremida
     tabela.pack(side="left", fill="both", expand=True)
-    barra.pack(side="right", fill="y")
 
     tabela.tag_configure("par", background="#F3F7EF")
-    for posicao, animal in enumerate(lista):
+    for ordem, (posicao, animal) in enumerate(linhas):
         tabela.insert(
             "",
             "end",
-            iid=str(animal["Brinco"]),
-            values=[animal.get(coluna, "") for coluna in colunas],
-            tags=("par",) if posicao % 2 else (),
+            iid=str(posicao),  # posição do animal na lista geral
+            values=["" if valor_da_coluna(animal, c) is None else valor_da_coluna(animal, c) for c in colunas],
+            tags=("par",) if ordem % 2 else (),
         )
 
 
-def remover_selecionado(tabela):
+def remover_selecionado(tabela, lista, filtro):
     selecionado = tabela.selection()
     if not selecionado:
         messagebox.showinfo("Atenção", "Selecione um animal na lista primeiro.")
         return
 
-    if remover_com_confirmacao(int(selecionado[0])):
-        listar_animais()  # atualiza a tabela
+    animal = lista[int(selecionado[0])]
+    if remover_com_confirmacao(animal.get("Espécie"), animais.identificacao_de(animal)):
+        listar_animais(filtro)  # atualiza a tabela
 
 
 # -------------------------------------------------------------------- consulta
@@ -432,7 +674,7 @@ def remover_selecionado(tabela):
 def consultar_animais():
     limpar_tela()
     definir_menu_ativo("consultar")
-    titulo_tela("Consultar animal", "Digite o número do brinco para ver os dados do animal.")
+    titulo_tela("Consultar animal", "Escolha a espécie e digite a identificação do animal.")
 
     cartao = criar_cartao(frame_principal)
     cartao.pack(fill="x", padx=32)
@@ -440,56 +682,81 @@ def consultar_animais():
     linha = tk.Frame(cartao, bg=CARTAO)
     linha.pack(fill="x", padx=18, pady=20)
 
-    quadro, entrada = criar_campo(linha, "Brinco")
-    quadro.pack(side="left", fill="x", expand=True, padx=10)
+    primeira = list(animais.ESPECIES)[0]
+
+    quadro_especie = tk.Frame(linha, bg=CARTAO)
+    quadro_especie.pack(side="left", padx=10)
+    tk.Label(quadro_especie, text="Espécie", font=FONTE_ROTULO, bg=CARTAO, fg=TEXTO_SUAVE).pack(anchor="w")
+    seletor = ttk.Combobox(quadro_especie, values=list(animais.ESPECIES), state="readonly",
+                           font=FONTE, width=22)
+    seletor.set(primeira)
+    seletor.pack(ipady=5, pady=(4, 0))
+
+    quadro_id = tk.Frame(linha, bg=CARTAO)
+    quadro_id.pack(side="left", fill="x", expand=True, padx=10)
+    rotulo_id = tk.Label(quadro_id, text=animais.rotulo_identificacao(primeira),
+                         font=FONTE_ROTULO, bg=CARTAO, fg=TEXTO_SUAVE)
+    rotulo_id.pack(anchor="w")
+    entrada = tk.Entry(quadro_id, font=FONTE, bg=CAMPO, fg=TEXTO, relief="flat", highlightthickness=1,
+                       highlightbackground=BORDA, highlightcolor=VERDE_MATA, insertbackground=TEXTO)
+    entrada.pack(fill="x", ipady=8, pady=(4, 0))
     entrada.focus_set()
 
     area_resultado = tk.Frame(frame_principal, bg=FUNDO)
 
+    def trocou_especie(evento=None):
+        rotulo_id.configure(text=animais.rotulo_identificacao(seletor.get()))
+        limpar_widgets(area_resultado)
+        entrada.delete(0, tk.END)
+
+    seletor.bind("<<ComboboxSelected>>", trocou_especie)
+
     def buscar():
         limpar_widgets(area_resultado)
+        especie = seletor.get()
 
         try:
-            brinco = int(entrada.get().strip())
-        except ValueError:
-            messagebox.showerror("Erro", "Digite um número de brinco válido.")
+            identificacao = animais.normalizar_identificacao(especie, entrada.get())
+        except ValueError as erro:
+            messagebox.showerror("Erro", str(erro))
             return
 
-        animal = animais.consultar_animal(brinco)
+        animal = animais.consultar_animal(especie, identificacao)
         if animal is None:
-            messagebox.showinfo("Não encontrado", f"Nenhum animal com o brinco {brinco}.")
+            messagebox.showinfo("Não encontrado", f"Nenhum animal encontrado em {especie} com esse número.")
             return
 
         resultado = criar_cartao(area_resultado)
         resultado.pack(fill="x")
 
-        faixa = tk.Frame(resultado, bg=VERDE_FOLHA)
-        faixa.pack(fill="x")
-        tk.Label(faixa, text=str(animal.get("Nome", "")), font=("Georgia", 18, "bold"),
-                 bg=VERDE_FOLHA, fg="white").pack(side="left", padx=24, pady=16)
-
-        dados = tk.Frame(resultado, bg=CARTAO)
-        dados.pack(fill="x", padx=14, pady=(18, 4))
-        rotulos = {"Idade": "Idade (anos)", "Peso": "Peso (kg)"}
-        campos = [(c, v) for c, v in animal.items() if c != "Nome"]
-        for coluna_grade, (campo, valor) in enumerate(campos):
-            dados.columnconfigure(coluna_grade, weight=1, uniform="dados")
-            bloco = tk.Frame(dados, bg=CARTAO)
-            bloco.grid(row=0, column=coluna_grade, sticky="w", padx=10, pady=6)
-            tk.Label(bloco, text=rotulos.get(campo, campo), font=FONTE_ROTULO,
-                     bg=CARTAO, fg=TEXTO_SUAVE).pack(anchor="w")
-            tk.Label(bloco, text=str(valor), font=("Segoe UI", 15, "bold"),
-                     bg=CARTAO, fg=TEXTO).pack(anchor="w")
-
         def remover_este():
-            if remover_com_confirmacao(brinco):
+            if remover_com_confirmacao(especie, identificacao):
                 limpar_widgets(area_resultado)
                 entrada.delete(0, tk.END)
 
-        rodape = tk.Frame(resultado, bg=CARTAO)
-        rodape.pack(fill="x", padx=14, pady=(8, 20))
-        BotaoArredondado(rodape, "Remover este animal", remover_este, largura=210,
-                         cor=TERRA, cor_hover=TERRA_HOVER, fundo=CARTAO).pack(side="right", padx=10)
+        faixa = tk.Frame(resultado, bg=VERDE_FOLHA)
+        faixa.pack(fill="x")
+        titulo_faixa = animal.get("Nome") or f"{animais.rotulo_identificacao(especie)} {identificacao}"
+        tk.Label(faixa, text=str(titulo_faixa), font=("Georgia", 18, "bold"),
+                 bg=VERDE_FOLHA, fg="white").pack(side="left", padx=24, pady=16)
+        BotaoArredondado(faixa, "Remover este animal", remover_este, largura=190, altura=38,
+                         cor=TERRA, cor_hover=TERRA_HOVER, fundo=VERDE_FOLHA).pack(side="right", padx=(0, 20))
+        tk.Label(faixa, text=animais.ESPECIES[especie]["titulo"], font=FONTE,
+                 bg=VERDE_FOLHA, fg=LIMA).pack(side="right", padx=(0, 18))
+
+        dados = tk.Frame(resultado, bg=CARTAO)
+        dados.pack(fill="x", padx=14, pady=(14, 14))
+        colunas = 4
+        for coluna in range(colunas):
+            dados.columnconfigure(coluna, weight=1, uniform="dados")
+        for posicao, campo in enumerate(animais.ESPECIES[especie]["campos"]):
+            valor = animal.get(campo.chave, "")
+            bloco = tk.Frame(dados, bg=CARTAO)
+            bloco.grid(row=posicao // colunas, column=posicao % colunas, sticky="nw", padx=10, pady=6)
+            tk.Label(bloco, text=campo.rotulo, font=FONTE_ROTULO, bg=CARTAO, fg=TEXTO_SUAVE,
+                     anchor="w", justify="left", wraplength=165).pack(anchor="w")
+            tk.Label(bloco, text=str(valor) if valor != "" else "—", font=("Segoe UI", 13, "bold"),
+                     bg=CARTAO, fg=TEXTO, anchor="w", justify="left", wraplength=165).pack(anchor="w")
 
     entrada.bind("<Return>", lambda evento: buscar())
     BotaoArredondado(linha, "Buscar", buscar, largura=130, fundo=CARTAO).pack(side="right", anchor="s", padx=10)
@@ -509,6 +776,11 @@ janela.geometry(f"{largura_janela}x{altura_janela}+{x}+{y}")
 janela.minsize(980, 620)
 
 configurar_estilos()
+
+# Roda do mouse nas telas com barra de rolagem
+janela.bind_all("<MouseWheel>", rolar_com_mouse)
+janela.bind_all("<Button-4>", rolar_com_mouse)
+janela.bind_all("<Button-5>", rolar_com_mouse)
 
 # Menu lateral
 frame_menu = tk.Frame(janela, bg=VERDE_FOLHA, width=250)

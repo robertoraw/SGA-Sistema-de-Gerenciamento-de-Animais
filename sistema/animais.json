@@ -1,0 +1,23 @@
+[
+    {
+        "Brinco": 666,
+        "Nome": "adelaide",
+        "Raça": "pitbull",
+        "Idade": 3,
+        "Peso": 30.0
+    },
+    {
+        "Brinco": 1,
+        "Nome": "Manteiga",
+        "Raça": "Nelore",
+        "Idade": 1,
+        "Peso": 300.0
+    },
+    {
+        "Brinco": 2,
+        "Nome": "juba",
+        "Raça": "leghorn",
+        "Idade": 1,
+        "Peso": 2.5
+    }
+]
